@@ -102,6 +102,13 @@ class Manager:
         # Initialise ORM.
         await init_tortoise(settings)
 
+        # Optional schema generation (for development/examples; Aerich handles
+        # production migrations starting in Phase 6).
+        if getattr(settings, "GENERATE_SCHEMAS", False):
+            from tortoise import Tortoise
+            await Tortoise.generate_schemas()
+            logger.debug("Tortoise schema generation completed.")
+
         self._bootstrapped = True
         logger.debug("Manager bootstrapped successfully.")
 
@@ -158,6 +165,36 @@ class Manager:
     # Server entry points
     # ------------------------------------------------------------------
 
+    def _load_root_router(self) -> Any:
+        """Load the router from the ``ROOT_ROUTER`` setting, if set.
+
+        Returns the router object or ``None`` if ``ROOT_ROUTER`` is not configured.
+        """
+        root_router_path: str | None = getattr(settings, "ROOT_ROUTER", None)
+        if root_router_path is None:
+            return None
+        module_path, _, attr_name = root_router_path.rpartition(".")
+        if not module_path:
+            from framework.exceptions.http import ImproperlyConfigured
+            raise ImproperlyConfigured(
+                f"ROOT_ROUTER '{root_router_path}' must be a dotted path to a router "
+                "object, e.g. 'myproject.urls.router'."
+            )
+        try:
+            mod = importlib.import_module(module_path)
+        except ImportError as exc:
+            from framework.exceptions.http import ImproperlyConfigured
+            raise ImproperlyConfigured(
+                f"Could not import ROOT_ROUTER module '{module_path}': {exc}"
+            ) from exc
+        router = getattr(mod, attr_name, None)
+        if router is None:
+            from framework.exceptions.http import ImproperlyConfigured
+            raise ImproperlyConfigured(
+                f"Module '{module_path}' has no attribute '{attr_name}'."
+            )
+        return router
+
     def runserver(
         self,
         *,
@@ -169,6 +206,8 @@ class Manager:
         """Build the ASGI app and start the uvicorn server.
 
         Uses the Starlette lifespan context manager for startup/shutdown hooks.
+        If no router was provided explicitly, loads it from the ``ROOT_ROUTER``
+        setting.
         """
         manager_ref = self
 
@@ -178,11 +217,16 @@ class Manager:
                 router=manager_ref._router,
                 settings_src=manager_ref._settings,
             )
+            # Load ROOT_ROUTER if no explicit router was provided.
+            effective_router = manager_ref._router
+            if effective_router is None:
+                effective_router = manager_ref._load_root_router()
+
             transport_paths: list[str] = getattr(settings, "TRANSPORTS", [])
             for dotted_path in transport_paths:
                 adapter = manager_ref._load_adapter(dotted_path)
-                if manager_ref._router is not None:
-                    adapter.mount(manager_ref._router, app)
+                if effective_router is not None:
+                    adapter.mount(effective_router, app)
             yield
             await manager_ref.shutdown()
 

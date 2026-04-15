@@ -61,6 +61,31 @@ async def _fill_slot(slot: ParamSlot, request: Request, instance: Any) -> Any:
                 details=exc.errors(),
             ) from exc
 
+    if slot.owner == "body_list":
+        body_bytes = await _get_body(request)
+        try:
+            raw_list: Any = json.loads(body_bytes) if body_bytes else []
+        except json.JSONDecodeError as exc:
+            raise ValidationError(
+                f"Request body is not valid JSON: {exc}",
+                details={"error": str(exc)},
+            ) from exc
+        if not isinstance(raw_list, list):
+            raise ValidationError(
+                "Request body must be a JSON array for list parameters.",
+                details={"received_type": type(raw_list).__name__},
+            )
+        item_cls: type[pydantic.BaseModel] = cast(
+            type[pydantic.BaseModel], slot.pydantic_model
+        )
+        try:
+            return [item_cls.model_validate(item) for item in raw_list]
+        except pydantic.ValidationError as exc:
+            raise ValidationError(
+                "Request body validation failed.",
+                details=exc.errors(),
+            ) from exc
+
     if slot.owner == "query":
         raw_val = request.query_params.get(slot.name)
         if raw_val is None:

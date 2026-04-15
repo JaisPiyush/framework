@@ -57,6 +57,23 @@ def _coercer_for(annotation: Any) -> Callable[[str], Any]:
     return coerce_prim
 
 
+def _extract_list_pydantic_model(annotation: Any) -> type[pydantic.BaseModel] | None:
+    """Return the item model if *annotation* is ``list[SomePydanticModel]``, else ``None``.
+
+    Supports both ``list[T]`` and ``List[T]`` (typing.List) forms.
+    """
+    origin = get_origin(annotation)
+    if origin is not list:
+        return None
+    args = get_args(annotation)
+    if not args:
+        return None
+    item = args[0]
+    if isinstance(item, type) and issubclass(item, pydantic.BaseModel):
+        return item
+    return None
+
+
 def classify_parameter(
     param: inspect.Parameter,
     route_path: str,
@@ -128,7 +145,27 @@ def classify_parameter(
             False,
         )
 
-    # Priority 4: Pydantic body
+    # Priority 4a: list[PydanticModel] body
+    list_item_model = _extract_list_pydantic_model(annotation)
+    if list_item_model is not None:
+        if body_claimed:
+            raise HandlerConfigurationError(
+                f"Handler '{handler_qualname}': multiple body parameters detected. "
+                "Only one Pydantic model parameter is allowed per handler."
+            )
+        return (
+            ParamSlot(
+                name=name,
+                owner="body_list",
+                annotation=annotation,
+                default=default,
+                required=required,
+                pydantic_model=list_item_model,
+            ),
+            True,
+        )
+
+    # Priority 4b: Pydantic body (single model)
     if (
         isinstance(annotation, type)
         and issubclass(annotation, pydantic.BaseModel)

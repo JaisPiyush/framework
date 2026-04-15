@@ -1,0 +1,8 @@
+[project]
+name = "blog-project"
+version = "0.1.0"
+description = "Phase 2 acceptance example for the async framework"
+requires-python = ">=3.12"
+dependencies = [
+    "framework-core",
+]
