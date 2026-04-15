@@ -5,10 +5,10 @@ description = "Async-native framework core."
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
-    "pydantic",
-    "starlette",
-    "tortoise-orm",
-    "uvicorn",
+    "pydantic>=2.12.5",
+    "starlette>=1.0.0",
+    "tortoise-orm>=1.1.7",
+    "uvicorn>=0.44.0",
 ]
 
 [build-system]

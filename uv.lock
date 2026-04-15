@@ -298,10 +298,10 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "pydantic" },
-    { name = "starlette" },
-    { name = "tortoise-orm" },
-    { name = "uvicorn" },
+    { name = "pydantic", specifier = ">=2.12.5" },
+    { name = "starlette", specifier = ">=1.0.0" },
+    { name = "tortoise-orm", specifier = ">=1.1.7" },
+    { name = "uvicorn", specifier = ">=0.44.0" },
 ]
 
 [[package]]
