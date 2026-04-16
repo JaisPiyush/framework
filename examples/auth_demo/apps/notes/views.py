@@ -4,11 +4,10 @@ from __future__ import annotations
 
 from typing import Any
 
-from starlette.requests import Request
-
 from framework.permissions import BasePermission, IsAuthenticated
 from framework.rest import ViewSet, ViewSetRouter
 from framework.validation import Schema, schema_from_model
+from starlette.requests import Request
 
 from .models import Note
 

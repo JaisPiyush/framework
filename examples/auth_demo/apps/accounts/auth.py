@@ -8,9 +8,8 @@ This module is a **copy-paste starting template** for token-based auth.
 
 from __future__ import annotations
 
-from starlette.requests import Request
-
 from framework.auth import AuthenticationFailed, BaseAuthentication
+from starlette.requests import Request
 
 from .models import Token, User
 

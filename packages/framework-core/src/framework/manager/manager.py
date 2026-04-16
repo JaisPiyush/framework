@@ -277,33 +277,33 @@ class Manager:
                 router=manager_ref._router,
                 settings_src=manager_ref._settings,
             )
-            # Load ROOT_ROUTER if no explicit router was provided.
-            effective_router = manager_ref._router
-            if effective_router is None:
-                effective_router = manager_ref._load_root_router()
-
-            transport_paths: list[str] = getattr(settings, "TRANSPORTS", [])
-            for dotted_path in transport_paths:
-                adapter = manager_ref._load_adapter(dotted_path)
-                if effective_router is not None:
-                    adapter.mount(effective_router, app)
-
-            # Apply MIDDLEWARE in reverse order so the first entry in the
-            # settings list becomes the outermost (first to receive requests).
-            # Starlette's add_middleware prepends to its internal list, and
-            # build_middleware_stack reverses that list when wrapping — so we
-            # call add_middleware in *reversed* settings order to get the
-            # intended outermost-first evaluation order.
-            middleware_paths: list[str] = getattr(settings, "MIDDLEWARE", [])
-            for mw_path in reversed(middleware_paths):
-                mw_cls = manager_ref._load_middleware_class(mw_path)
-                app.add_middleware(mw_cls)  # type: ignore[arg-type]
-                logger.debug("Manager: added middleware '%s'.", mw_path)
-
             yield
             await manager_ref.shutdown()
 
         app = Starlette(routes=[], lifespan=lifespan)
+
+        manager_ref._ensure_configured()
+        
+        # Load ROOT_ROUTER if no explicit router was provided.
+        effective_router = manager_ref._router
+        if effective_router is None:
+            effective_router = manager_ref._load_root_router()
+
+        transport_paths: list[str] = getattr(settings, "TRANSPORTS", [])
+        for dotted_path in transport_paths:
+            adapter = manager_ref._load_adapter(dotted_path)
+            if effective_router is not None:
+                adapter.mount(effective_router, app)
+
+        # Apply MIDDLEWARE in reverse order so the first entry in the
+        # settings list becomes the outermost (first to receive requests).
+        # Starlette's add_middleware prepends to its internal list.
+        middleware_paths: list[str] = getattr(settings, "MIDDLEWARE", [])
+        for mw_path in reversed(middleware_paths):
+            mw_cls = manager_ref._load_middleware_class(mw_path)
+            app.add_middleware(mw_cls)  # type: ignore[arg-type]
+            logger.debug("Manager: added middleware '%s'.", mw_path)
+
         uvicorn.run(app, host=host, port=port, reload=reload, **kwargs)
 
     def run(
