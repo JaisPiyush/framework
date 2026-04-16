@@ -15,9 +15,6 @@ class Task(Model):
     title = fields.CharField(max_length=200)
     done = fields.BooleanField(default=False)
 
-    class Meta:
-        app = "main"
-
 
 @router.get("/tasks")
 async def list_tasks() -> list[dict[str, object]]:
@@ -40,14 +37,20 @@ class CleanupCommand(BaseCommand):
 
 manager.register_command(CleanupCommand)
 
+APP_CONFIG = {
+    "models": [__name__],
+}
+
 settings = {
     "DEBUG": True,
-    "INSTALLED_APPS": ["__main__"],
+    "INSTALLED_APPS": [f"{__file__}:APP_CONFIG"],
     "DATABASES": {"default": {"url": "sqlite://single_file.db"}},
     "ALLOWED_HOSTS": ["*"],
     "TRANSPORTS": ["framework.rest.RestAdapter"],
     "ROOT_ROUTER": None,
 }
 
+manager.configure(router=router, settings_src=settings)
+
 if __name__ == "__main__":
-    manager.run(router=router, settings=settings)
+    manager.run()

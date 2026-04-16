@@ -30,9 +30,14 @@ def _import_command_class(import_path: str) -> type[BaseCommand]:
 
 def discover_app_commands(installed_apps: list[str]) -> list[tuple[str, str]]:
     """Return lazily loadable commands found in app ``management/commands`` packages."""
+    from framework.apps._file_entry import parse_file_entry
+
     discovered: list[tuple[str, str]] = []
     for app in installed_apps:
         if app == "__main__":
+            continue
+        if parse_file_entry(app) is not None:
+            # Single-file entries don't have a management/commands package structure.
             continue
         module = importlib.import_module(app)
         package_paths = getattr(module, "__path__", None)

@@ -24,9 +24,6 @@ class User(Model):
         """Always True for a real (non-anonymous) user."""
         return True
 
-    class Meta:
-        app = "accounts"
-
     def __repr__(self) -> str:
         return f"User(id={self.id}, username={self.username!r})"
 
@@ -38,6 +35,3 @@ class Token(Model):
     user = fields.ForeignKeyField("accounts.User", related_name="tokens")
     key = fields.CharField(max_length=64, unique=True, index=True)
     created_at = fields.DatetimeField(auto_now_add=True)
-
-    class Meta:
-        app = "accounts"

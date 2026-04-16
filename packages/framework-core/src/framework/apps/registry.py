@@ -76,6 +76,20 @@ class AppRegistry:
 
     def _resolve_entry(self, entry: str) -> AppConfig:
         """Resolve a single INSTALLED_APPS entry to an AppConfig instance."""
+        from framework.apps._file_entry import module_from_file, parse_file_entry
+
+        # File-path entry: "/path/to/main.py:APP_CONFIG"
+        file_entry = parse_file_entry(entry)
+        if file_entry is not None:
+            filepath, attr = file_entry
+            module = module_from_file(filepath)
+            if module is not None:
+                app_config_dict = getattr(module, attr, None)
+                if isinstance(app_config_dict, dict):
+                    label = app_config_dict.get("label", filepath.stem)
+                    return AppConfig(name=str(filepath), label=str(label))
+            return AppConfig(name=str(filepath), label=filepath.stem)
+
         # Try importing as a dotted path to an AppConfig subclass first.
         if "." in entry:
             module_path, _, attr = entry.rpartition(".")

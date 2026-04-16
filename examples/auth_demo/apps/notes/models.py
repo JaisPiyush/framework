@@ -14,8 +14,5 @@ class Note(Model):
     body = fields.TextField()
     author = fields.ForeignKeyField("accounts.User", related_name="notes")
 
-    class Meta:
-        app = "notes"
-
     def __repr__(self) -> str:
         return f"Note(id={self.id}, title={self.title!r})"

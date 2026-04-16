@@ -10,6 +10,3 @@ class Post(Model):
     published = fields.BooleanField(default=False)
     featured = fields.BooleanField(default=False)
     created_at = fields.DatetimeField(auto_now_add=True)
-
-    class Meta:
-        app = "blog"

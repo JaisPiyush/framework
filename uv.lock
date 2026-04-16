@@ -10,11 +10,13 @@ resolution-markers = [
 members = [
     "auth-demo",
     "blog-project",
+    "framework-cli",
     "framework-core",
     "framework-workspace",
     "full-project-example",
     "single-file-cli",
     "smoke-test",
+    "splited-file",
 ]
 
 [[package]]
@@ -434,6 +436,17 @@ toml = [
 ]
 
 [[package]]
+name = "framework-cli"
+version = "0.1.0"
+source = { editable = "packages/cli" }
+dependencies = [
+    { name = "framework-core" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "framework-core", editable = "packages/framework-core" }]
+
+[[package]]
 name = "framework-core"
 version = "0.1.0"
 source = { editable = "packages/framework-core" }
@@ -458,6 +471,7 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "argon2-cffi" },
+    { name = "framework-cli" },
     { name = "framework-core" },
 ]
 
@@ -476,6 +490,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "argon2-cffi" },
+    { name = "framework-cli", editable = "packages/cli" },
     { name = "framework-core", editable = "packages/framework-core" },
 ]
 
@@ -1247,11 +1262,15 @@ name = "single-file-cli"
 version = "0.1.0"
 source = { virtual = "examples/single_file_cli" }
 dependencies = [
+    { name = "framework-cli" },
     { name = "framework-core" },
 ]
 
 [package.metadata]
-requires-dist = [{ name = "framework-core", editable = "packages/framework-core" }]
+requires-dist = [
+    { name = "framework-cli", editable = "packages/cli" },
+    { name = "framework-core", editable = "packages/framework-core" },
+]
 
 [[package]]
 name = "six"
@@ -1272,6 +1291,21 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [{ name = "framework-core", editable = "packages/framework-core" }]
+
+[[package]]
+name = "splited-file"
+version = "0.1.0"
+source = { virtual = "examples/splited_file" }
+dependencies = [
+    { name = "framework-cli" },
+    { name = "framework-core" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "framework-cli", editable = "packages/cli" },
+    { name = "framework-core", editable = "packages/framework-core" },
+]
 
 [[package]]
 name = "starlette"

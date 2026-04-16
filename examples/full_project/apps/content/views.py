@@ -1,12 +1,13 @@
 """Views for the content example app."""
 
-from apps.content.models import Article
 from framework.router import Router
+
+from apps.content.models import Article
 
 router = Router()
 
 
-@router.get("/content/articles")
+@router.get("/content")
 async def list_articles() -> list[dict[str, object]]:
     """Return all articles."""
     return [

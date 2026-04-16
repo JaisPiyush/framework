@@ -1,0 +1,6 @@
+[project]
+name = "splited_file"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = ["framework-core", "framework-cli"]
+

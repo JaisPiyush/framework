@@ -10,6 +10,3 @@ class Article(Model):
     title = fields.CharField(max_length=200)
     body = fields.TextField()
     indexed = fields.BooleanField(default=False)
-
-    class Meta:
-        app = "content"

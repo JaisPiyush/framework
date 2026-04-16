@@ -7,8 +7,9 @@ import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from framework.exceptions.http import ImproperlyConfigured
 from tortoise import Tortoise
+
+from framework.exceptions.http import ImproperlyConfigured
 
 if TYPE_CHECKING:
     from framework.manager import Manager
@@ -27,6 +28,7 @@ def _models_module(app: str) -> str | None:
 
 def _tortoise_config(manager: Manager) -> dict[str, Any]:
     """Build the Tortoise config dict."""
+    from framework.apps._file_entry import module_from_file, parse_file_entry
     from framework.settings import settings
 
     databases = getattr(settings, "DATABASES", {})
@@ -36,14 +38,33 @@ def _tortoise_config(manager: Manager) -> dict[str, Any]:
 
     apps_config: dict[str, Any] = {}
     for app in installed_apps:
-        module_path = _models_module(app)
-        if module_path is None:
-            continue
-        label = "main" if app == "__main__" else app.rsplit(".", 1)[-1]
-        apps_config[label] = {
-            "models": [module_path],
-            "default_connection": "default",
-        }
+        file_entry = parse_file_entry(app)
+        if file_entry is not None:
+            # File-path entry: "/path/to/main.py:APP_CONFIG"
+            filepath, attr = file_entry
+            module = module_from_file(filepath)
+            if module is None:
+                continue
+            app_config_dict = getattr(module, attr, None)
+            if not isinstance(app_config_dict, dict):
+                continue
+            models: list[str] = app_config_dict.get("models", [])
+            if not models:
+                continue
+            label = filepath.stem
+            apps_config[label] = {
+                "models": list(models),
+                "default_connection": "default",
+            }
+        else:
+            module_path = _models_module(app)
+            if module_path is None:
+                continue
+            label = "main" if app == "__main__" else app.rsplit(".", 1)[-1]
+            apps_config[label] = {
+                "models": [module_path],
+                "default_connection": "default",
+            }
     if not apps_config:
         apps_config["models"] = {
             "models": ["framework.orm._empty_models"],
@@ -66,12 +87,22 @@ def _tortoise_config(manager: Manager) -> dict[str, Any]:
 
 def _resolve_base_dir() -> Path:
     """Resolve the migrations base directory for project or single-file mode."""
+    from framework.apps._file_entry import parse_file_entry
     from framework.settings import settings
 
     base_dir = getattr(settings, "BASE_DIR", None)
     if base_dir is not None:
         return Path(base_dir)
+
     installed_apps = getattr(settings, "INSTALLED_APPS", [])
+
+    # File-entry mode: derive BASE_DIR from the referenced file's directory.
+    for app in installed_apps:
+        file_entry = parse_file_entry(app)
+        if file_entry is not None:
+            filepath, _ = file_entry
+            return filepath.parent
+
     if installed_apps == ["__main__"]:
         main_module = sys.modules.get("__main__")
         main_file = getattr(main_module, "__file__", None)

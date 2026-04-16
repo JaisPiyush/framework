@@ -42,14 +42,31 @@ async def init_tortoise(settings: Any) -> None:
 
     # Discover models per app and build per-app Tortoise namespaces so that
     # cross-app ForeignKey references (e.g. "accounts.User") resolve correctly.
+    from framework.apps._file_entry import module_from_file, parse_file_entry
+
     app_modules: dict[str, list[str]] = {}
     for app_label_raw in installed_apps:
-        module_path = _discover_models_path(app_label_raw)
-        if module_path is not None:
-            # Use the last component of the dotted path as the Tortoise app name
-            # (e.g. "apps.accounts" → "accounts").
-            tortoise_app = app_label_raw.rsplit(".", 1)[-1]
-            app_modules.setdefault(tortoise_app, []).append(module_path)
+        file_entry = parse_file_entry(app_label_raw)
+        if file_entry is not None:
+            # File-path entry: "/path/to/main.py:APP_CONFIG"
+            filepath, attr = file_entry
+            module = module_from_file(filepath)
+            if module is None:
+                continue
+            app_config_dict = getattr(module, attr, None)
+            if not isinstance(app_config_dict, dict):
+                continue
+            models: list[str] = app_config_dict.get("models", [])
+            tortoise_app = filepath.stem
+            for model_path in models:
+                app_modules.setdefault(tortoise_app, []).append(model_path)
+        else:
+            module_path = _discover_models_path(app_label_raw)
+            if module_path is not None:
+                # Use the last component of the dotted path as the Tortoise app name
+                # (e.g. "apps.accounts" → "accounts").
+                tortoise_app = app_label_raw.rsplit(".", 1)[-1]
+                app_modules.setdefault(tortoise_app, []).append(module_path)
 
     # Build per-app Tortoise configuration.  Each installed app gets its own
     # namespace, enabling cross-app ForeignKey resolution.

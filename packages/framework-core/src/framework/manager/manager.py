@@ -337,7 +337,13 @@ class Manager:
             dispatch_sync(command, command_args, manager=self)
             return
 
-        asyncio.run(dispatch(command, command_args, manager=self))
+        async def _run() -> None:
+            try:
+                await dispatch(command, command_args, manager=self)
+            finally:
+                await self.shutdown()
+
+        asyncio.run(_run())
 
     def register_command(self, cmd_class: type[Any]) -> None:
         """Register a command class programmatically."""

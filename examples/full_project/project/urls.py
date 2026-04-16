@@ -1,11 +1,10 @@
-"""Router for the full project example."""
+"""URL configuration."""
 
-from framework.router import Router
+from framework.router import Router, include, path
 
-router = Router()
+router = Router(entries=[
+    path("", include("apps.content.views.router")),
+])
 
 
-@router.get("/articles")
-async def list_articles() -> dict[str, bool]:
-    """Return a simple health payload for the example app."""
-    return {"ok": True}
+
