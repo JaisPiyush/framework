@@ -96,11 +96,15 @@ name = "auth-demo"
 version = "0.1.0"
 source = { virtual = "examples/auth_demo" }
 dependencies = [
+    { name = "argon2-cffi" },
     { name = "framework-core" },
 ]
 
 [package.metadata]
-requires-dist = [{ name = "framework-core", editable = "packages/framework-core" }]
+requires-dist = [
+    { name = "argon2-cffi", specifier = ">=25.1.0" },
+    { name = "framework-core", editable = "packages/framework-core" },
+]
 
 [[package]]
 name = "babel"

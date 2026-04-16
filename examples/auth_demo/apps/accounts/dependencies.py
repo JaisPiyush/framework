@@ -10,11 +10,10 @@ from __future__ import annotations
 
 from typing import Annotated, Any
 
-from starlette.requests import Request
-
 from framework.auth import AnonymousUser
 from framework.di import Depends
 from framework.exceptions import NotAuthenticated
+from starlette.requests import Request
 
 from .models import User
 

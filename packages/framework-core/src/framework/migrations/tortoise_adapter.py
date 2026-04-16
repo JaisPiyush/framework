@@ -52,7 +52,7 @@ def _tortoise_config(manager: Manager) -> dict[str, Any]:
 
     # Add migrations module to each app config for autodetection
     for label, app_config in apps_config.items():
-        app_config["migrations"] = "migrations"
+        app_config["migrations"] = f"migrations.{label}"
 
     connections = {
         alias: cfg["url"] if isinstance(cfg, dict) else cfg
@@ -93,13 +93,22 @@ def _resolve_base_dir() -> Path:
     return Path(module_file).resolve().parent.parent
 
 
-def _ensure_migrations_directory() -> None:
+def _ensure_migrations_directory(labels: list[str] | None = None) -> None:
     """Ensure the base migrations directory exists and is a valid python package."""
     location = _resolve_base_dir() / "migrations"
     location.mkdir(parents=True, exist_ok=True)
     init_path = location / "__init__.py"
     if not init_path.exists():
         init_path.write_text("", encoding="utf-8")
+        
+    if labels:
+        for label in labels:
+            app_dir = location / label
+            app_dir.mkdir(exist_ok=True)
+            app_init = app_dir / "__init__.py"
+            if not app_init.exists():
+                app_init.write_text("", encoding="utf-8")
+                
     importlib.invalidate_caches()
     # Ensure migrations base is part of path
     base_dir_str = str(_resolve_base_dir())
@@ -116,8 +125,8 @@ async def make_migrations(
     """Generate new migration files and return their paths."""
     from tortoise.migrations.autodetector import MigrationAutodetector
 
-    _ensure_migrations_directory()
     config = _tortoise_config(manager)
+    _ensure_migrations_directory(list(config["apps"].keys()))
 
     # Init tortoise without schemas, specifically using our config.
     try:
@@ -150,12 +159,41 @@ async def make_migrations(
 async def migrate(manager: Manager, *, app: str | None = None, fake: bool = False) -> int:
     """Apply pending migrations and return the number applied."""
     from tortoise.migrations.api import migrate as api_migrate
+    from typing import Any
+    import sys
 
-    _ensure_migrations_directory()
     config = _tortoise_config(manager)
+    _ensure_migrations_directory(list(config["apps"].keys()))
     
+    count = 0
+
+    def reporter(connection_name: str, plan: list[Any], fake: bool, dry_run: bool) -> None:
+        if not plan:
+            print("No migrations to apply.")
+            return
+        
+        apps = sorted(list(set(step.migration.app_label for step in plan)))
+        print("Operations to perform:")
+        print(f"  Apply all migrations: {', '.join(apps)}")
+        print("Running migrations:")
+
+    def progress(event: str, app_label: str, name: str) -> None:
+        nonlocal count
+        if event == "apply_start":
+            print(f"  Applying {app_label}.{name}... ", end="")
+            sys.stdout.flush()
+        elif event == "apply_done":
+            print("OK")
+            count += 1
+            
     try:
-        await api_migrate(config=config, app_labels=[app] if app else None, fake=fake)
-        return 1
+        await api_migrate(
+            config=config,
+            app_labels=[app] if app else None,
+            fake=fake,
+            reporter=reporter,
+            progress=progress,
+        )
+        return count
     finally:
         await Tortoise.close_connections()
