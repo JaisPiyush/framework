@@ -8,8 +8,13 @@ resolution-markers = [
 
 [manifest]
 members = [
+    "auth-demo",
+    "blog-project",
     "framework-core",
     "framework-workspace",
+    "full-project-example",
+    "single-file-cli",
+    "smoke-test",
 ]
 
 [[package]]
@@ -87,6 +92,17 @@ wheels = [
 ]
 
 [[package]]
+name = "auth-demo"
+version = "0.1.0"
+source = { virtual = "examples/auth_demo" }
+dependencies = [
+    { name = "framework-core" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "framework-core", editable = "packages/framework-core" }]
+
+[[package]]
 name = "babel"
 version = "2.18.0"
 source = { registry = "https://pypi.org/simple" }
@@ -108,6 +124,17 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/af/75/be12ba31a6eb20dccef2320cd8ccb3f7d9013b68ba4c70156259fee9e409/backrefs-6.2-py314-none-any.whl", hash = "sha256:e5f805ae09819caa1aa0623b4a83790e7028604aa2b8c73ba602c4454e665de7", size = 412602, upload-time = "2026-02-16T19:10:12.317Z" },
     { url = "https://files.pythonhosted.org/packages/21/f8/d02f650c47d05034dcd6f9c8cf94f39598b7a89c00ecda0ecb2911bc27e9/backrefs-6.2-py39-none-any.whl", hash = "sha256:664e33cd88c6840b7625b826ecf2555f32d491800900f5a541f772c485f7cda7", size = 381077, upload-time = "2026-02-16T19:10:13.74Z" },
 ]
+
+[[package]]
+name = "blog-project"
+version = "0.1.0"
+source = { virtual = "examples/blog_project" }
+dependencies = [
+    { name = "framework-core" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "framework-core", editable = "packages/framework-core" }]
 
 [[package]]
 name = "certifi"
@@ -459,6 +486,17 @@ dev = [
     { name = "pytest-cov", specifier = ">=7.1.0" },
     { name = "ruff", specifier = ">=0.15.10" },
 ]
+
+[[package]]
+name = "full-project-example"
+version = "0.1.0"
+source = { virtual = "examples/full_project" }
+dependencies = [
+    { name = "framework-core" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "framework-core", editable = "packages/framework-core" }]
 
 [[package]]
 name = "ghp-import"
@@ -1201,6 +1239,17 @@ wheels = [
 ]
 
 [[package]]
+name = "single-file-cli"
+version = "0.1.0"
+source = { virtual = "examples/single_file_cli" }
+dependencies = [
+    { name = "framework-core" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "framework-core", editable = "packages/framework-core" }]
+
+[[package]]
 name = "six"
 version = "1.17.0"
 source = { registry = "https://pypi.org/simple" }
@@ -1208,6 +1257,17 @@ sdist = { url = "https://files.pythonhosted.org/packages/94/e7/b2c673351809dca68
 wheels = [
     { url = "https://files.pythonhosted.org/packages/b7/ce/149a00dd41f10bc29e5921b496af8b574d8413afcd5e30dfa0ed46c2cc5e/six-1.17.0-py2.py3-none-any.whl", hash = "sha256:4721f391ed90541fddacab5acf947aa0d3dc7d27b2e1e8eda2be8970586c3274", size = 11050, upload-time = "2024-12-04T17:35:26.475Z" },
 ]
+
+[[package]]
+name = "smoke-test"
+version = "0.1.0"
+source = { virtual = "examples/smoke_test" }
+dependencies = [
+    { name = "framework-core" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "framework-core", editable = "packages/framework-core" }]
 
 [[package]]
 name = "starlette"

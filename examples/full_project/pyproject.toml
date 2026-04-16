@@ -4,5 +4,3 @@ version = "0.1.0"
 requires-python = ">=3.11"
 dependencies = ["framework-core"]
 
-[tool.uv.sources]
-framework-core = { path = "../../packages/framework-core" }
