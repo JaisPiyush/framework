@@ -25,6 +25,7 @@ class BaseCommand(ABC):
 
     name: ClassVar[str]
     help: ClassVar[str] = ""
+    is_async: ClassVar[bool] = True
     requires_settings: ClassVar[bool] = True
     requires_db: ClassVar[bool] = False
     _manager: Manager
@@ -34,8 +35,12 @@ class BaseCommand(ABC):
         name = getattr(type(self), "name", "")
         if not name:
             raise TypeError(f"{type(self).__name__} must define a non-empty 'name' attribute.")
-        if not inspect.iscoroutinefunction(type(self).handle):
+        
+        is_async = getattr(type(self), "is_async", True)
+        if is_async and not inspect.iscoroutinefunction(type(self).handle):
             raise TypeError(f"{type(self).__name__}.handle() must be declared with 'async def'.")
+        elif not is_async and inspect.iscoroutinefunction(type(self).handle):
+            raise TypeError(f"{type(self).__name__}.handle() must be declared with 'def'.")
 
     def add_arguments(self, parser: argparse.ArgumentParser) -> None:  # noqa: B027
         """Override to add CLI arguments."""
@@ -80,7 +85,7 @@ class BaseCommand(ABC):
         self._emit(msg, style="warning", stderr=False)
 
     async def _run(self, argv: list[str], *, manager: Manager) -> None:
-        """Parse args, ensure prerequisites, and call ``handle``."""
+        """Parse args, ensure prerequisites, and call ``handle`` asynchronously."""
         parser = self._build_parser()
         try:
             namespace = parser.parse_args(argv)
@@ -94,6 +99,27 @@ class BaseCommand(ABC):
                 await manager._ensure_db_ready()
             self._manager = manager
             await self.handle(**vars(namespace))
+        except CommandError as exc:
+            self.error(str(exc))
+            raise SystemExit(1) from exc
+
+    def _run_sync(self, argv: list[str], *, manager: Manager) -> None:
+        """Parse args, ensure prerequisites, and call ``handle`` synchronously."""
+        parser = self._build_parser()
+        try:
+            namespace = parser.parse_args(argv)
+        except SystemExit as exc:
+            raise SystemExit(exc.code) from None
+
+        try:
+            if self.requires_settings:
+                manager._ensure_configured()
+            if self.requires_db:
+                import asyncio
+                asyncio.run(manager._ensure_db_ready())
+            self._manager = manager
+            # Handle is synchronous
+            self.handle(**vars(namespace))  # type: ignore[misc]
         except CommandError as exc:
             self.error(str(exc))
             raise SystemExit(1) from exc

@@ -13,6 +13,7 @@ class Command(BaseCommand):
 
     name = "runserver"
     help = "Start the development server."
+    is_async = False
 
     def add_arguments(self, parser: argparse.ArgumentParser) -> None:
         """Add runserver CLI flags."""
@@ -20,7 +21,7 @@ class Command(BaseCommand):
         parser.add_argument("--port", default=8000, type=int)
         parser.add_argument("--reload", action="store_true")
 
-    async def handle(self, **options: Any) -> None:
+    def handle(self, **options: Any) -> None:
         """Delegate to ``Manager.runserver``."""
         self._manager.runserver(
             host=options["host"],

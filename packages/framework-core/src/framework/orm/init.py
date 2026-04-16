@@ -75,7 +75,7 @@ async def init_tortoise(settings: Any) -> None:
         "apps": apps_config,
     }
 
-    await Tortoise.init(config=config)
+    await Tortoise.init(config=config, _enable_global_fallback=True)
     logger.debug(
         "Tortoise ORM initialised with %d app(s) (%d module(s)).",
         len(apps_config),

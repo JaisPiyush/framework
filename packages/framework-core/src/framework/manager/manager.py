@@ -130,7 +130,7 @@ class Manager:
 
         # Configure logging.
         debug: bool = getattr(settings, "DEBUG", False)
-        logging.basicConfig(level=logging.DEBUG if debug else logging.WARNING)
+        logging.basicConfig(level=logging.INFO if debug else logging.WARNING)
 
         # Initialise ORM.
         if not self._db_ready:
@@ -324,10 +324,19 @@ class Manager:
 
         effective_argv = sys.argv[1:] if argv is None else argv
         if not effective_argv:
-            asyncio.run(dispatch("runserver", [], manager=self))
+            command = "runserver"
+            command_args: list[str] = []
+        else:
+            command = effective_argv[0]
+            command_args = effective_argv[1:]
+
+        cmd_class = registry.get(command)
+        if cmd_class and getattr(cmd_class, "is_async", True) is False:
+            from framework.management.dispatcher import dispatch_sync
+
+            dispatch_sync(command, command_args, manager=self)
             return
 
-        command, *command_args = effective_argv
         asyncio.run(dispatch(command, command_args, manager=self))
 
     def register_command(self, cmd_class: type[Any]) -> None:

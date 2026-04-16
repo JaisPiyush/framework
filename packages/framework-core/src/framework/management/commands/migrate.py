@@ -13,7 +13,7 @@ class Command(BaseCommand):
 
     name = "migrate"
     help = "Apply database migrations."
-    requires_db = True
+    requires_db = False
 
     def add_arguments(self, parser: argparse.ArgumentParser) -> None:
         """Add migrate CLI flags."""

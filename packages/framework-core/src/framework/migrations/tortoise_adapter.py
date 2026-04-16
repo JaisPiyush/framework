@@ -1,12 +1,4 @@
-"""Programmatic Aerich integration.
-
-Design
-------
-Aerich is treated as the migration engine, but the framework owns configuration
-discovery so projects do not need ``aerich.ini``. The adapter derives a
-Tortoise config from framework settings, computes the migrations directory for
-project or single-file mode, and then drives ``aerich.Command`` directly.
-"""
+"""Native Tortoise ORM migrations integration."""
 
 from __future__ import annotations
 
@@ -16,6 +8,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from framework.exceptions.http import ImproperlyConfigured
+from tortoise import Tortoise
 
 if TYPE_CHECKING:
     from framework.manager import Manager
@@ -33,7 +26,7 @@ def _models_module(app: str) -> str | None:
 
 
 def _tortoise_config(manager: Manager) -> dict[str, Any]:
-    """Build the Tortoise config dict Aerich expects."""
+    """Build the Tortoise config dict."""
     from framework.settings import settings
 
     databases = getattr(settings, "DATABASES", {})
@@ -48,14 +41,19 @@ def _tortoise_config(manager: Manager) -> dict[str, Any]:
             continue
         label = "main" if app == "__main__" else app.rsplit(".", 1)[-1]
         apps_config[label] = {
-            "models": [module_path, "aerich.models"],
+            "models": [module_path],
             "default_connection": "default",
         }
     if not apps_config:
         apps_config["models"] = {
-            "models": ["framework.orm._empty_models", "aerich.models"],
+            "models": ["framework.orm._empty_models"],
             "default_connection": "default",
         }
+
+    # Add migrations module to each app config for autodetection
+    for label, app_config in apps_config.items():
+        app_config["migrations"] = "migrations"
+
     connections = {
         alias: cfg["url"] if isinstance(cfg, dict) else cfg
         for alias, cfg in databases.items()
@@ -95,31 +93,18 @@ def _resolve_base_dir() -> Path:
     return Path(module_file).resolve().parent.parent
 
 
-def _migration_location() -> Path:
-    """Return the migrations directory path."""
-    return _resolve_base_dir() / "migrations"
-
-
-async def _build_aerich_command(manager: Manager, *, app: str | None) -> tuple[Any, Path, bool]:
-    """Instantiate and initialise an Aerich command object."""
-    try:
-        from aerich import Command  # type: ignore[import-not-found]
-    except ImportError as exc:
-        raise ImproperlyConfigured(
-            "Aerich is not installed. Add 'aerich' to your dependencies."
-        ) from exc
-
-    location = _migration_location()
+def _ensure_migrations_directory() -> None:
+    """Ensure the base migrations directory exists and is a valid python package."""
+    location = _resolve_base_dir() / "migrations"
     location.mkdir(parents=True, exist_ok=True)
-    tortoise_config = _tortoise_config(manager)
-    app_name = app or next(iter(tortoise_config["apps"]))
-    command = Command(tortoise_config=tortoise_config, app=app_name, location=str(location))
-    initialised = False
-    if not any(location.rglob("*.py")):
-        await command.init()
-        await command.init_db(safe=True)
-        initialised = True
-    return command, location, initialised
+    init_path = location / "__init__.py"
+    if not init_path.exists():
+        init_path.write_text("", encoding="utf-8")
+    importlib.invalidate_caches()
+    # Ensure migrations base is part of path
+    base_dir_str = str(_resolve_base_dir())
+    if base_dir_str not in sys.path:
+        sys.path.insert(0, base_dir_str)
 
 
 async def make_migrations(
@@ -129,20 +114,48 @@ async def make_migrations(
     name: str | None = None,
 ) -> list[Path]:
     """Generate new migration files and return their paths."""
-    command, location, initialised = await _build_aerich_command(manager, app=app)
-    before = {path.resolve() for path in location.rglob("*.py")}
-    await command.migrate(name=name)
-    after = {path.resolve() for path in location.rglob("*.py")}
-    created = sorted(after if initialised else after - before)
-    return created
+    from tortoise.migrations.autodetector import MigrationAutodetector
+
+    _ensure_migrations_directory()
+    config = _tortoise_config(manager)
+
+    # Init tortoise without schemas, specifically using our config.
+    try:
+        await Tortoise.init(config=config)
+        
+        apps_dict = config["apps"]
+        autodetector = MigrationAutodetector(Tortoise.apps, apps_dict)
+        writers = await autodetector.changes()
+
+        paths = []
+        for writer in writers:
+            if app and writer.app_label != app:
+                continue
+            if name:
+                try:
+                    number = int(writer.name.split("_", 1)[0])
+                except ValueError:
+                    number = 1
+                writer.name = f"{number}_{name}"
+            
+            p = Path(writer.write())
+            paths.append(p)
+            
+        return paths
+
+    finally:
+        await Tortoise.close_connections()
 
 
 async def migrate(manager: Manager, *, app: str | None = None, fake: bool = False) -> int:
     """Apply pending migrations and return the number applied."""
-    command, _, _ = await _build_aerich_command(manager, app=app)
-    result = await command.upgrade(fake=fake)
-    if isinstance(result, list):
-        return len(result)
-    if isinstance(result, int):
-        return result
-    return 0
+    from tortoise.migrations.api import migrate as api_migrate
+
+    _ensure_migrations_directory()
+    config = _tortoise_config(manager)
+    
+    try:
+        await api_migrate(config=config, app_labels=[app] if app else None, fake=fake)
+        return 1
+    finally:
+        await Tortoise.close_connections()

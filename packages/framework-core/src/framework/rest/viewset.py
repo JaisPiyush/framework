@@ -317,7 +317,7 @@ class ViewSet(Generic[M]):
             raise ImproperlyConfigured(
                 f"{type(self).__name__}: 'read_schema' must be set to use serialize()."
             )
-        return self.read_schema.model_validate(obj, from_attributes=True).model_dump()
+        return self.read_schema.model_validate(obj, from_attributes=True).model_dump(mode="json")
 
     def serialize_many(self, objs: list[M]) -> list[dict[str, Any]]:
         """Serialise a list of model instances via ``read_schema``."""

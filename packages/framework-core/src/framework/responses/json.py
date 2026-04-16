@@ -28,18 +28,23 @@ class JsonResponse(StarletteJSONResponse):
         serialised = _serialise(content, schema)
         super().__init__(content=serialised, status_code=status_code, headers=headers)
 
+    def render(self, content: Any) -> bytes:
+        """Render the response payload natively using pydantic_core."""
+        import pydantic_core
+        return pydantic_core.to_json(content)
+
 
 def _serialise(content: Any, schema: type[pydantic.BaseModel] | None) -> Any:
     """Serialise *content* using *schema* if provided, or auto-dump Pydantic models."""
     if schema is not None:
         validated = schema.model_validate(content, from_attributes=True)
-        return validated.model_dump()
+        return validated.model_dump(mode="json")
 
     if isinstance(content, pydantic.BaseModel):
-        return content.model_dump()
+        return content.model_dump(mode="json")
 
     if isinstance(content, list) and content and isinstance(content[0], pydantic.BaseModel):
-        return [item.model_dump() if isinstance(item, pydantic.BaseModel) else item
+        return [item.model_dump(mode="json") if isinstance(item, pydantic.BaseModel) else item
                 for item in content]
 
     return content
