@@ -195,13 +195,14 @@ class TestManagerBootstrap:
         await mgr.shutdown()
         assert mgr._bootstrapped is False
 
-    def test_run_unknown_command_raises(self, test_settings):  # type: ignore[no-untyped-def]
+    def test_run_unknown_command_exits(self, test_settings):  # type: ignore[no-untyped-def]
         configure_from_dict(test_settings)
         mgr = Manager()
         mgr._router = Router()
         mgr._settings = test_settings
-        with pytest.raises(NotImplementedError, match="Phase 6"):
+        with pytest.raises(SystemExit) as exc_info:
             mgr.run(argv=["unknown-command"])
+        assert exc_info.value.code == 2
 
     def test_run_empty_argv_calls_runserver(self, test_settings, monkeypatch):  # type: ignore[no-untyped-def]
         """Verify runserver is called (mock uvicorn.run)."""

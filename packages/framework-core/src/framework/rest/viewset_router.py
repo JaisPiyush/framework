@@ -50,7 +50,7 @@ from __future__ import annotations
 
 import inspect
 from collections.abc import Callable
-from typing import Any
+from typing import Any, ClassVar
 
 import pydantic
 from starlette.requests import Request
@@ -390,18 +390,39 @@ class ViewSetRouter(BaseRouter):
             discovered action.
     """
 
-    _viewset_class_records: dict[str, type[ViewSet[Any]]] = {}
+    _viewset_class_records: ClassVar[dict[str, type[ViewSet[Any]]]] = {}
+
+    def __init__(
+        self,
+        viewset_class: type[ViewSet[Any]] | None = None,
+        *,
+        prefix: str | None = None,
+        basename: str | None = None,
+    ) -> None:
+        """Initialise the router, optionally generating routes immediately."""
+        super().__init__()
+        if viewset_class is not None:
+            if prefix is None:
+                raise TypeError("ViewSetRouter requires 'prefix' when viewset_class is provided.")
+            self._viewset_route(viewset_class, prefix, basename=basename)
 
     @classmethod
-    def from_viewset(cls, viewset_class: type[ViewSet[Any]], **kwargs: Any) -> "ViewSetRouter":
+    def from_viewset(cls, viewset_class: type[ViewSet[Any]], **kwargs: Any) -> ViewSetRouter:
         instance = cls()
         instance._viewset_route(viewset_class, **kwargs)
         return instance
 
-    def viewset(self, path: str, **kwargs):
-        def decorator(cls: type[ViewSet]):
+    def viewset(
+        self,
+        path: str,
+        **kwargs: Any,
+    ) -> Callable[[type[ViewSet[Any]]], type[ViewSet[Any]]]:
+        """Register a ViewSet class under *path*."""
+
+        def decorator(cls: type[ViewSet[Any]]) -> type[ViewSet[Any]]:
             self._viewset_route(cls, path, **kwargs)
             return cls
+
         return decorator
 
     def _viewset_route(

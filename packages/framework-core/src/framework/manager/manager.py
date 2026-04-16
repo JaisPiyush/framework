@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import importlib
 import logging
 import sys
@@ -13,6 +14,9 @@ import uvicorn
 from starlette.applications import Starlette
 
 from framework.apps.registry import app_registry
+from framework.management.discovery import discover_app_commands, load_settings_commands
+from framework.management.dispatcher import dispatch
+from framework.management.registry import registry
 from framework.orm.init import close_tortoise, init_tortoise
 from framework.settings import (
     configure_from_dict,
@@ -38,6 +42,8 @@ class Manager:
         self._router: Any = None
         self._settings: Any = None  # dict | str | None
         self._bootstrapped: bool = False
+        self._db_ready: bool = False
+        self._commands_populated: bool = False
         self._adapter_registry: AdapterRegistry = AdapterRegistry()
 
     # ------------------------------------------------------------------
@@ -76,6 +82,33 @@ class Manager:
     # Lifecycle
     # ------------------------------------------------------------------
 
+    def _ensure_configured(self) -> None:
+        """Ensure the global settings object has been configured."""
+        if settings._wrapped is None:
+            self.configure(router=self._router, settings_src=self._settings)
+
+    async def _ensure_db_ready(self) -> None:
+        """Initialise the ORM once for commands that require database access."""
+        self._ensure_configured()
+        app_registry.populate(getattr(settings, "INSTALLED_APPS", []))
+        if not self._db_ready:
+            await init_tortoise(settings)
+            self._db_ready = True
+
+    def _populate_command_registry(self) -> None:
+        """Populate the global command registry once per manager lifecycle."""
+        if self._commands_populated:
+            return
+        from framework.management.commands import register_builtin_commands
+
+        self._ensure_configured()
+        register_builtin_commands()
+        for name, import_path in discover_app_commands(getattr(settings, "INSTALLED_APPS", [])):
+            registry.register_lazy(name, import_path)
+        for cmd_class in load_settings_commands(settings):
+            registry.register(cmd_class, source="settings")
+        self._commands_populated = True
+
     async def bootstrap(
         self,
         *,
@@ -100,7 +133,9 @@ class Manager:
         logging.basicConfig(level=logging.DEBUG if debug else logging.WARNING)
 
         # Initialise ORM.
-        await init_tortoise(settings)
+        if not self._db_ready:
+            await init_tortoise(settings)
+            self._db_ready = True
 
         # Optional schema generation (for development/examples; Aerich handles
         # production migrations starting in Phase 6).
@@ -114,7 +149,9 @@ class Manager:
 
     async def shutdown(self) -> None:
         """Shut down the framework: close ORM connections."""
-        await close_tortoise()
+        if self._db_ready:
+            await close_tortoise()
+            self._db_ready = False
         self._bootstrapped = False
         logger.debug("Manager shut down.")
 
@@ -276,30 +313,35 @@ class Manager:
         settings: Any = None,
         argv: list[str] | None = None,
     ) -> None:
-        """CLI-style entry point.
-
-        Stores *router* and *settings*, then dispatches based on *argv*.
-        With no arguments starts the dev server.  Other commands are not
-        implemented in Phase 1 (arrive in Phase 6).
-        """
+        """CLI-style entry point that dispatches all management commands."""
         if router is not None:
             self._router = router
         if settings is not None:
             self._settings = settings
 
+        self.configure(router=self._router, settings_src=self._settings)
+        self._populate_command_registry()
+
         effective_argv = sys.argv[1:] if argv is None else argv
         if not effective_argv:
-            self.runserver()
+            asyncio.run(dispatch("runserver", [], manager=self))
             return
 
-        command = effective_argv[0]
-        if command == "runserver":
-            self.runserver()
-        else:
-            raise NotImplementedError(
-                f"Command '{command}' is not implemented in Phase 1. "
-                "Additional management commands arrive in Phase 6."
-            )
+        command, *command_args = effective_argv
+        asyncio.run(dispatch(command, command_args, manager=self))
+
+    def register_command(self, cmd_class: type[Any]) -> None:
+        """Register a command class programmatically."""
+        registry.register(cmd_class)
+
+    def _reset_for_tests(self) -> None:
+        """Reset mutable manager state for test isolation."""
+        self._router = None
+        self._settings = None
+        self._bootstrapped = False
+        self._db_ready = False
+        self._commands_populated = False
+        self._adapter_registry = AdapterRegistry()
 
 
 # Module-level singleton.
