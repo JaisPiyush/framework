@@ -40,31 +40,47 @@ async def init_tortoise(settings: Any) -> None:
 
     installed_apps: list[str] = getattr(settings, "INSTALLED_APPS", [])
 
-    module_paths: list[str] = []
-    for app_label in installed_apps:
-        path = _discover_models_path(app_label)
-        if path is not None:
-            module_paths.append(path)
+    # Discover models per app and build per-app Tortoise namespaces so that
+    # cross-app ForeignKey references (e.g. "accounts.User") resolve correctly.
+    app_modules: dict[str, list[str]] = {}
+    for app_label_raw in installed_apps:
+        module_path = _discover_models_path(app_label_raw)
+        if module_path is not None:
+            # Use the last component of the dotted path as the Tortoise app name
+            # (e.g. "apps.accounts" → "accounts").
+            tortoise_app = app_label_raw.rsplit(".", 1)[-1]
+            app_modules.setdefault(tortoise_app, []).append(module_path)
 
-    # Tortoise requires a non-empty models list; use our empty sentinel if needed.
-    if not module_paths:
-        module_paths = [_EMPTY_SENTINEL]
+    # Build per-app Tortoise configuration.  Each installed app gets its own
+    # namespace, enabling cross-app ForeignKey resolution.
+    apps_config: dict[str, Any] = {}
+    for tortoise_app, modules in app_modules.items():
+        apps_config[tortoise_app] = {
+            "models": modules,
+            "default_connection": "default",
+        }
+
+    # Tortoise requires at least one app; use our empty sentinel if needed.
+    if not apps_config:
+        apps_config["models"] = {
+            "models": [_EMPTY_SENTINEL],
+            "default_connection": "default",
+        }
 
     config: dict[str, Any] = {
         "connections": {
             alias: _build_connection(cfg)
             for alias, cfg in databases.items()
         },
-        "apps": {
-            "models": {
-                "models": module_paths,
-                "default_connection": "default",
-            }
-        },
+        "apps": apps_config,
     }
 
     await Tortoise.init(config=config)
-    logger.debug("Tortoise ORM initialised with %d model module(s).", len(module_paths))
+    logger.debug(
+        "Tortoise ORM initialised with %d app(s) (%d module(s)).",
+        len(apps_config),
+        sum(len(m) for m in app_modules.values()),
+    )
 
 
 async def close_tortoise() -> None:

@@ -73,30 +73,39 @@ class WithCustomActions(ViewSet):
 
 
 # ---------------------------------------------------------------------------
+# Helper: register a viewset on a fresh router
+# ---------------------------------------------------------------------------
+
+def _router_for(viewset_class: type[ViewSet], path: str = "/items", **kwargs: Any) -> ViewSetRouter:
+    router = ViewSetRouter()
+    router.viewset(path, **kwargs)(viewset_class)
+    return router
+
+
+# ---------------------------------------------------------------------------
 # Tests
 # ---------------------------------------------------------------------------
 
 class TestViewSetRouterRouteGeneration:
     def test_full_viewset_produces_six_routes(self) -> None:
-        router = ViewSetRouter(ItemViewSet, prefix="/items")
+        router = _router_for(ItemViewSet)
         assert len(router._routes) == 6
 
     def test_list_only_produces_one_route(self) -> None:
-        router = ViewSetRouter(ListOnlyViewSet, prefix="/items")
-        # Only list is defined; create/retrieve etc. have no write_schema either.
+        router = _router_for(ListOnlyViewSet)
         route_names = {r.name for r in router._routes}
         assert any("list" in (n or "") for n in route_names)
         # No detail routes since model is set but write_schema is absent.
         assert not any("create" in (n or "") for n in route_names)
 
     def test_route_paths_correct(self) -> None:
-        router = ViewSetRouter(ItemViewSet, prefix="/items")
+        router = _router_for(ItemViewSet)
         paths = {r.path for r in router._routes}
-        assert "" in paths  # list and create
-        assert "/{pk}" in paths  # retrieve, update, partial_update, destroy
+        assert "/items" in paths          # list and create
+        assert "/items/{pk}" in paths     # retrieve, update, partial_update, destroy
 
     def test_custom_action_detail_route(self) -> None:
-        router = ViewSetRouter(WithCustomActions, prefix="/items")
+        router = _router_for(WithCustomActions)
         publish_record = next(
             (r for r in router._routes if r.name and "publish" in r.name), None
         )
@@ -105,7 +114,7 @@ class TestViewSetRouterRouteGeneration:
         assert "POST" in publish_record.methods
 
     def test_custom_action_collection_route(self) -> None:
-        router = ViewSetRouter(WithCustomActions, prefix="/items")
+        router = _router_for(WithCustomActions)
         featured_record = next(
             (r for r in router._routes if r.name and "featured" in r.name), None
         )
@@ -122,10 +131,10 @@ class TestViewSetRouterRouteGeneration:
                 return []
 
         with pytest.raises(ImproperlyConfigured, match="read_schema"):
-            ViewSetRouter(BadViewSet, prefix="/bad")
+            _router_for(BadViewSet)
 
     def test_compose_with_regular_router(self) -> None:
-        vs_router = ViewSetRouter(ItemViewSet, prefix="/items")
+        vs_router = _router_for(ItemViewSet)
         extra = Router()
 
         @extra.get("/health")
@@ -136,16 +145,15 @@ class TestViewSetRouterRouteGeneration:
         records = composed._flatten()
         paths = {r.path for r in records}
         assert "/health" in paths
-        # ViewSet routes are prefixed by /items
         assert any("/items" in p for p in paths)
 
     def test_basename_derived_from_model(self) -> None:
-        router = ViewSetRouter(ItemViewSet, prefix="/items")
+        router = _router_for(ItemViewSet)
         names = [r.name for r in router._routes if r.name]
         assert all(n.startswith("item-") for n in names)
 
     def test_custom_basename(self) -> None:
-        router = ViewSetRouter(ItemViewSet, prefix="/items", basename="my-item")
+        router = _router_for(ItemViewSet, basename="my-item")
         names = [r.name for r in router._routes if r.name]
         assert all(n.startswith("my-item-") for n in names)
 
@@ -156,7 +164,7 @@ class TestViewSetRouterRouteGeneration:
             lookup_field = "name"
             lookup_url_kwarg = "item_name"
 
-        router = ViewSetRouter(SlugViewSet, prefix="/items")
+        router = _router_for(SlugViewSet)
         detail_paths = [r.path for r in router._routes if "{" in r.path]
         assert all("{item_name}" in p for p in detail_paths)
 
@@ -164,8 +172,19 @@ class TestViewSetRouterRouteGeneration:
         """Verify that build_plan can process the generated closures."""
         from framework.resolution import build_plan
 
-        router = ViewSetRouter(ItemViewSet, prefix="/items")
+        router = _router_for(ItemViewSet)
         for record in router._routes:
             # Should not raise.
             plan = build_plan(record.endpoint, record.path)
             assert plan is not None
+
+    def test_multiple_viewsets_on_same_router(self) -> None:
+        """Two viewsets on one router produce independent, non-overlapping routes."""
+        router = ViewSetRouter()
+        router.viewset("/items")(ItemViewSet)
+        router.viewset("/lists")(ListOnlyViewSet)
+        paths = {r.path for r in router._routes}
+        assert "/items" in paths
+        assert "/lists" in paths
+        # Paths must not bleed across prefixes.
+        assert not any(p.startswith("/lists") and p.startswith("/items") for p in paths)

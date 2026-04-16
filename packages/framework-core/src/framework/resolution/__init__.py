@@ -26,12 +26,17 @@ __all__ = [
 def _resolve_annotations(endpoint: Callable[..., Any]) -> dict[str, Any]:
     """Return resolved type annotations for *endpoint*, falling back gracefully.
 
-    Uses ``typing.get_type_hints()`` to evaluate forward references and string
-    annotations (produced by ``from __future__ import annotations``).  Falls
-    back to the raw ``__annotations__`` dict if resolution fails.
+    Uses ``typing.get_type_hints(include_extras=True)`` to:
+    - Evaluate forward references and string annotations (from
+      ``from __future__ import annotations``).
+    - Preserve ``Annotated`` metadata (including ``Depends`` markers).
+      Without ``include_extras=True``, ``Annotated[T, Depends(f)]`` would be
+      silently stripped to ``T``, breaking dependency injection.
+
+    Falls back to the raw ``__annotations__`` dict if resolution fails.
     """
     try:
-        return typing.get_type_hints(endpoint)
+        return typing.get_type_hints(endpoint, include_extras=True)
     except Exception:  # NameError for undefined forward references, etc.
         raw = getattr(endpoint, "__annotations__", {})
         return dict(raw)

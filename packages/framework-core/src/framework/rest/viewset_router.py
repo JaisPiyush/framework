@@ -58,7 +58,7 @@ from starlette.requests import Request
 from framework.exceptions.http import ImproperlyConfigured
 from framework.rest.action import ActionMetadata
 from framework.rest.viewset import ViewSet
-from framework.router.base import BaseRouter, RouteRecord
+from framework.router.base import BaseRouter, RouteRecord, _normalize
 
 # ---------------------------------------------------------------------------
 # Standard action table
@@ -84,7 +84,7 @@ _REQUIRED_ATTRS: dict[str, list[str]] = {
 }
 
 
-def _action_is_overridden(vs_class: type[ViewSet], action_name: str) -> bool:
+def _action_is_overridden(vs_class: type[ViewSet[Any]], action_name: str) -> bool:
     """Return True if *action_name* is defined directly on *vs_class* (not inherited)."""
     # Walk the MRO but stop at ViewSet — actions defined only on ViewSet itself
     # count as NOT overridden (they are default implementations).
@@ -97,7 +97,7 @@ def _action_is_overridden(vs_class: type[ViewSet], action_name: str) -> bool:
 
 
 def _validate_viewset_attrs(
-    vs_class: type[ViewSet],
+    vs_class: type[ViewSet[Any]],
     action_name: str,
 ) -> None:
     """Raise ``ImproperlyConfigured`` if required attributes are missing."""
@@ -167,13 +167,14 @@ def _build_closure(
     return closure
 
 
-def _make_list_closure(vs_class: type[ViewSet]) -> Callable[..., Any]:
+def _make_list_closure(vs_class: type[ViewSet[Any]]) -> Callable[..., Any]:
     """Return a closure for the ``list`` action."""
 
     async def body(**kwargs: Any) -> Any:
         request: Request = kwargs["request"]
         vs = vs_class(request)
         vs.kwargs = dict(request.path_params)
+        await vs.check_permissions()
         return await vs.list()
 
     return _build_closure(
@@ -184,7 +185,7 @@ def _make_list_closure(vs_class: type[ViewSet]) -> Callable[..., Any]:
     )
 
 
-def _make_create_closure(vs_class: type[ViewSet]) -> Callable[..., Any]:
+def _make_create_closure(vs_class: type[ViewSet[Any]]) -> Callable[..., Any]:
     """Return a closure for the ``create`` action."""
     write_schema: type[pydantic.BaseModel] = vs_class.write_schema  # type: ignore[assignment]
 
@@ -193,6 +194,7 @@ def _make_create_closure(vs_class: type[ViewSet]) -> Callable[..., Any]:
         payload: pydantic.BaseModel = kwargs["payload"]
         vs = vs_class(request)
         vs.kwargs = dict(request.path_params)
+        await vs.check_permissions()
         return await vs.create(payload)
 
     return _build_closure(
@@ -203,13 +205,14 @@ def _make_create_closure(vs_class: type[ViewSet]) -> Callable[..., Any]:
     )
 
 
-def _make_retrieve_closure(vs_class: type[ViewSet], lookup_kwarg: str) -> Callable[..., Any]:
+def _make_retrieve_closure(vs_class: type[ViewSet[Any]], lookup_kwarg: str) -> Callable[..., Any]:
     """Return a closure for the ``retrieve`` action."""
 
     async def body(**kwargs: Any) -> Any:
         request: Request = kwargs["request"]
         vs = vs_class(request)
         vs.kwargs = dict(request.path_params)
+        await vs.check_permissions()
         return await vs.retrieve()
 
     return _build_closure(
@@ -220,7 +223,7 @@ def _make_retrieve_closure(vs_class: type[ViewSet], lookup_kwarg: str) -> Callab
     )
 
 
-def _make_update_closure(vs_class: type[ViewSet], lookup_kwarg: str) -> Callable[..., Any]:
+def _make_update_closure(vs_class: type[ViewSet[Any]], lookup_kwarg: str) -> Callable[..., Any]:
     """Return a closure for the ``update`` (PUT) action."""
     write_schema: type[pydantic.BaseModel] = vs_class.write_schema  # type: ignore[assignment]
 
@@ -229,6 +232,7 @@ def _make_update_closure(vs_class: type[ViewSet], lookup_kwarg: str) -> Callable
         payload: pydantic.BaseModel = kwargs["payload"]
         vs = vs_class(request)
         vs.kwargs = dict(request.path_params)
+        await vs.check_permissions()
         return await vs.update(payload)
 
     return _build_closure(
@@ -244,7 +248,7 @@ def _make_update_closure(vs_class: type[ViewSet], lookup_kwarg: str) -> Callable
 
 
 def _make_partial_update_closure(
-    vs_class: type[ViewSet], lookup_kwarg: str
+    vs_class: type[ViewSet[Any]], lookup_kwarg: str
 ) -> Callable[..., Any]:
     """Return a closure for the ``partial_update`` (PATCH) action.
 
@@ -260,6 +264,7 @@ def _make_partial_update_closure(
         payload: pydantic.BaseModel = kwargs["payload"]
         vs = vs_class(request)
         vs.kwargs = dict(request.path_params)
+        await vs.check_permissions()
         return await vs.partial_update(payload)
 
     return _build_closure(
@@ -274,13 +279,14 @@ def _make_partial_update_closure(
     )
 
 
-def _make_destroy_closure(vs_class: type[ViewSet], lookup_kwarg: str) -> Callable[..., Any]:
+def _make_destroy_closure(vs_class: type[ViewSet[Any]], lookup_kwarg: str) -> Callable[..., Any]:
     """Return a closure for the ``destroy`` (DELETE) action."""
 
     async def body(**kwargs: Any) -> Any:
         request: Request = kwargs["request"]
         vs = vs_class(request)
         vs.kwargs = dict(request.path_params)
+        await vs.check_permissions()
         return await vs.destroy()
 
     return _build_closure(
@@ -292,7 +298,7 @@ def _make_destroy_closure(vs_class: type[ViewSet], lookup_kwarg: str) -> Callabl
 
 
 def _make_custom_action_closure(
-    vs_class: type[ViewSet],
+    vs_class: type[ViewSet[Any]],
     method_name: str,
     metadata: ActionMetadata,
     lookup_kwarg: str,
@@ -334,7 +340,9 @@ def _make_custom_action_closure(
         if pname == "self":
             continue
         if metadata.detail and pname == lookup_kwarg:
-            # Already covered by the path parameter; do not duplicate.
+            # Already in the closure signature as a path param — don't add it
+            # again, but DO forward it to the method if the method declared it.
+            extra_param_names.append(pname)
             continue
         resolved_ann = hints.get(pname, param.annotation)
         params.append(param.replace(annotation=resolved_ann))
@@ -347,6 +355,7 @@ def _make_custom_action_closure(
         request: Request = kwargs["request"]
         vs = vs_class(request)
         vs.kwargs = dict(request.path_params)
+        await vs.check_permissions()
         method_kwargs = {k: kwargs[k] for k in _extra_param_names if k in kwargs}
         return await getattr(vs, method_name)(**method_kwargs)
 
@@ -381,23 +390,36 @@ class ViewSetRouter(BaseRouter):
             discovered action.
     """
 
-    def __init__(
+    _viewset_class_records: dict[str, type[ViewSet[Any]]] = {}
+
+    @classmethod
+    def from_viewset(cls, viewset_class: type[ViewSet[Any]], **kwargs: Any) -> "ViewSetRouter":
+        instance = cls()
+        instance._viewset_route(viewset_class, **kwargs)
+        return instance
+
+    def viewset(self, path: str, **kwargs):
+        def decorator(cls: type[ViewSet]):
+            self._viewset_route(cls, path, **kwargs)
+            return cls
+        return decorator
+
+    def _viewset_route(
         self,
-        viewset_class: type[ViewSet],
+        viewset_class: type[ViewSet[Any]],
+        path: str,
         *,
-        prefix: str = "",
         basename: str | None = None,
     ) -> None:
-        """Construct the router and emit all route records."""
-        super().__init__(path=prefix)
 
-        self._viewset_class = viewset_class
+        self._viewset_class_records[path] = viewset_class
+        norm_prefix = _normalize(path)
 
         # Determine basename.
         if basename is not None:
             resolved_basename = basename
-        elif viewset_class.model is not None:
-            resolved_basename = viewset_class.model.__name__.lower()
+        elif (model_cls := getattr(viewset_class, "model", None)) is not None:
+            resolved_basename = model_cls.__name__.lower()
         else:
             resolved_basename = viewset_class.__name__.lower().removesuffix("viewset")
 
@@ -423,7 +445,7 @@ class ViewSetRouter(BaseRouter):
 
             _validate_viewset_attrs(viewset_class, action_name)
 
-            route_path = f"/{{{lookup_kwarg}}}" if is_detail else ""
+            route_path = f"{norm_prefix}/{{{lookup_kwarg}}}" if is_detail else norm_prefix
 
             endpoint = self._build_standard_closure(
                 action_name, viewset_class, lookup_kwarg
@@ -451,9 +473,9 @@ class ViewSetRouter(BaseRouter):
                 continue
 
             if metadata.detail:
-                route_path = f"/{{{lookup_kwarg}}}/{metadata.url_path}"
+                route_path = f"{norm_prefix}/{{{lookup_kwarg}}}/{metadata.url_path}"
             else:
-                route_path = f"/{metadata.url_path}"
+                route_path = f"{norm_prefix}/{metadata.url_path}"
 
             closure = _make_custom_action_closure(
                 viewset_class, name, metadata, lookup_kwarg
@@ -479,7 +501,7 @@ class ViewSetRouter(BaseRouter):
         self._routes.extend(detail_routes)
 
     @staticmethod
-    def _has_required_attrs(vs_class: type[ViewSet], action_name: str) -> bool:
+    def _has_required_attrs(vs_class: type[ViewSet[Any]], action_name: str) -> bool:
         """Return True if all required attributes for *action_name* are present."""
         for attr in _REQUIRED_ATTRS.get(action_name, []):
             if getattr(vs_class, attr, None) is None:
@@ -489,7 +511,7 @@ class ViewSetRouter(BaseRouter):
     @staticmethod
     def _build_standard_closure(
         action_name: str,
-        vs_class: type[ViewSet],
+        vs_class: type[ViewSet[Any]],
         lookup_kwarg: str,
     ) -> Callable[..., Any]:
         """Return the appropriate closure for a standard CRUD action."""

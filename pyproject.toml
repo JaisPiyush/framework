@@ -7,7 +7,7 @@ authors = [
     { name = "Piyush Jaiswal", email = "iampiyushjaiswal103@gmail.com" }
 ]
 requires-python = ">=3.11"
-dependencies = ["framework-core"]
+dependencies = ["framework-core", "argon2-cffi"]
 
 [tool.uv.workspace]
 members = ["packages/*"]

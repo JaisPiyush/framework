@@ -15,7 +15,7 @@ class ParamSlot:
     """The parameter name as it appears in the function signature."""
 
     owner: str
-    """One of: 'self', 'request', 'path', 'body', 'query'."""
+    """One of: 'self', 'request', 'path', 'body', 'body_list', 'query', 'depends'."""
 
     annotation: Any
     """The type annotation (or ``inspect.Parameter.empty``)."""
@@ -31,6 +31,9 @@ class ParamSlot:
 
     coercer: Any = field(default=None)
     """Set for 'path' and 'query' slots: a callable that converts a string."""
+
+    dependency: Any = field(default=None)
+    """Set for 'depends' slots: the ``Depends`` instance to resolve."""
 
 
 @dataclass(frozen=True)

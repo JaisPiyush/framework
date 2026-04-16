@@ -6,11 +6,12 @@ import inspect
 import re
 import uuid
 from collections.abc import Callable
-from typing import Any, Union, get_args, get_origin
+from typing import Annotated, Any, Union, get_args, get_origin
 
 import pydantic
 from starlette.requests import Request
 
+from framework.di.depends import Depends
 from framework.resolution.errors import HandlerConfigurationError
 from framework.resolution.plan import ParamSlot
 
@@ -99,6 +100,43 @@ def classify_parameter(
     annotation = param.annotation
     default = param.default
     required = default is inspect.Parameter.empty
+
+    # Priority 0: Depends — checked before everything else.
+    #
+    # Two detection forms:
+    #   a) Annotated[T, Depends(provider)]  — Depends in annotation metadata
+    #   b) param: T = Depends(provider)     — Depends as the default value
+    #
+    dep: Depends | None = None
+
+    if get_origin(annotation) is Annotated:
+        ann_args = get_args(annotation)
+        meta_deps = [m for m in ann_args[1:] if isinstance(m, Depends)]
+        if len(meta_deps) > 1:
+            raise HandlerConfigurationError(
+                f"Handler '{handler_qualname}': parameter '{name}' has multiple "
+                "Depends() markers in its Annotated type.  Only one is allowed."
+            )
+        if meta_deps:
+            dep = meta_deps[0]
+            # The real type annotation is the first arg of Annotated.
+            annotation = ann_args[0]
+
+    if dep is None and isinstance(default, Depends):
+        dep = default
+
+    if dep is not None:
+        return (
+            ParamSlot(
+                name=name,
+                owner="depends",
+                annotation=annotation,
+                default=default,
+                required=False,  # dependencies are never "missing"
+                dependency=dep,
+            ),
+            False,
+        )
 
     # Priority 1: self
     if name == "self":
@@ -207,7 +245,8 @@ def classify_parameter(
         f"  • Annotate '{name}' as a Pydantic BaseModel subclass to parse from the body.",
         f"  • Annotate '{name}' as int, str, float, bool, or UUID to read from query string.",
         f"  • Add '{name}' as a path variable in your route path (e.g. '/route/{{{name}}}').",
-        "  • If this is an injected dependency, note that Depends is not yet supported (Phase 3).",
+        f"  • Use Annotated[T, Depends(provider)] or '{name} = Depends(provider)'"
+        " to inject a dependency.",
     ]
     raise HandlerConfigurationError(
         f"Handler '{handler_qualname}': cannot classify parameter '{name}' "

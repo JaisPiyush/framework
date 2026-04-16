@@ -1,13 +1,14 @@
 """Blog application views."""
 
 from framework.rest import ViewSet, ViewSetRouter, action
-from framework.router import Router
 
 from .models import Post
 from .schemas import PostRead, PostWrite
 
+router = ViewSetRouter()
 
-class PostViewSet(ViewSet):
+@router.viewset("/posts")
+class PostViewSet(ViewSet[Post]):
     model = Post
     read_schema = PostRead
     write_schema = PostWrite
@@ -25,15 +26,10 @@ class PostViewSet(ViewSet):
         return self.serialize_many(await qs)
 
 
-extras_router = Router()
 
 
-@extras_router.get("/stats")
+@router.get("/stats")
 async def stats() -> dict:  # type: ignore[type-arg]
     return {"count": await Post.all().count()}
 
 
-router = Router.compose(
-    ViewSetRouter(PostViewSet, prefix="/posts"),
-    extras_router,
-)
